@@ -8,6 +8,7 @@
 <link rel="canonical" href="https://heavyweightlineman.com/">
 <meta name="robots" content="index,follow,max-image-preview:large">
 <meta name="theme-color" content="#1A0F0E">
+<meta name="color-scheme" content="dark">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -28,10 +29,27 @@
 <link rel="preload" href="/fonts/bebas-neue-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/oswald-var.woff2" as="font" type="font/woff2" crossorigin>
 <script>
-// Animation styles only apply when JS (and GSAP) is available; otherwise all content stays visible.
-document.documentElement.classList.add('js');
-if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.remove('js');
-setTimeout(function () { if (!window.gsap) document.documentElement.classList.remove('js'); }, 3000);
+// Classes on <html> that the stylesheet keys off. They are set here, before anything is painted:
+//   js      scripts are running, so the accordion panels can start closed
+//   motion  the visitor allows animation, so reveals and the hero intro start from their hidden states
+//   intro   first view in this browser session, so the barbell loader plays
+// Safety net: if the script at the end of the page has not finished after three seconds, all three
+// come off again and the page is plain, fully visible content.
+(function () {
+  var root = document.documentElement;
+  root.classList.add('js');
+  setTimeout(function () {
+    if (!window.hwlReady) root.classList.remove('js', 'motion', 'intro');
+  }, 3000);
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return;
+  root.classList.add('motion');
+  var seen = false;
+  try {
+    seen = sessionStorage.getItem('hwl-intro') === '1';
+    sessionStorage.setItem('hwl-intro', '1');
+  } catch (e) {}
+  if (!seen) root.classList.add('intro');
+})();
 </script>
 <script type="application/ld+json">
 {
@@ -137,21 +155,75 @@ setTimeout(function () { if (!window.gsap) document.documentElement.classList.re
   --cream-light: #FBF3EA;
   --black: #1A0F0E;
   --white: #FFFAF5;
+  --ease-out: cubic-bezier(0.215, 0.61, 0.355, 1);
+  color-scheme: dark;
 }
 
 html {
   scroll-behavior: smooth;
   overflow-x: hidden;
+  scrollbar-gutter: stable;
 }
 
 body {
   font-family: 'Source Serif 4', Georgia, serif;
   background: var(--black);
   color: var(--cream);
+  /* clip (not hidden) so the page body doesn't become its own scroll box, which breaks position: sticky */
   overflow-x: hidden;
+  overflow-x: clip;
 }
 
-/* Loading Screen: only shown when JS + GSAP will run it (see .js rule below) */
+/* Keyboard focus */
+:focus-visible {
+  outline: 2px solid var(--orange-light);
+  outline-offset: 3px;
+}
+
+.btn-primary:focus-visible,
+.nav-links a.nav-cta:focus-visible { outline-color: var(--cream); }
+
+.skip-link {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 10000;
+  background: var(--orange);
+  color: var(--black);
+  padding: 12px 20px;
+  font-family: 'Oswald', sans-serif;
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus { transform: none; }
+
+/*
+  Bebas Neue ships in one weight. The heavier headline cut is drawn with a stroke in the text colour,
+  so every browser renders the same letterforms (font-weight: 700 left each browser to fake its own
+  bold, and the letters ran into each other).
+*/
+.hero-title,
+.section-title,
+.program-card h3,
+.coach-name,
+.process-step h3 {
+  font-weight: 400;
+  font-synthesis: none;
+  -webkit-text-stroke: 0.025em currentColor;
+}
+
+.hero-title,
+.section-title { -webkit-text-stroke-width: 0.035em; }
+
+.hero-title span,
+.section-title span { -webkit-text-stroke-color: currentColor; }
+
+/* Loading screen: plays on the first view of a session, and only when animation is allowed (see the script in <head>) */
 .loader {
   position: fixed;
   inset: 0;
@@ -164,7 +236,10 @@ body {
   gap: 30px;
 }
 
-.js .loader { display: flex; }
+.motion.intro .loader {
+  display: flex;
+  animation: loader-out 0.8s cubic-bezier(0.76, 0, 0.24, 1) 1.4s forwards;
+}
 
 .loader-barbell {
   display: flex;
@@ -180,31 +255,46 @@ body {
 }
 
 .loader-plate {
-  width: 0;
+  width: 20px;
   height: 50px;
   background: var(--orange);
   border-radius: 4px;
-  transition: width 0.4s ease;
 }
 
-.loader-plate.loaded { width: 20px; }
-
 .loader-plate-lg {
-  width: 0;
+  width: 25px;
   height: 70px;
   background: var(--orange-dark);
   border-radius: 4px;
-  transition: width 0.4s ease;
 }
 
-.loader-plate-lg.loaded { width: 25px; }
+/* The plates slide onto the bar one at a time: outer left, inner left, inner right, outer right */
+.loader-plate,
+.loader-plate-lg { animation: loader-plate 0.4s ease both; }
+
+#lp1 { animation-delay: 0.3s; }
+#lp2 { animation-delay: 0.5s; }
+#lp3 { animation-delay: 0.7s; }
+#lp4 { animation-delay: 0.9s; }
 
 .loader-text {
   font-family: 'Bebas Neue', sans-serif;
   font-size: 1.2rem;
   letter-spacing: 0.3em;
   color: var(--cream-dark);
-  opacity: 0;
+  animation: fade-in 0.4s ease-out 0.2s both;
+}
+
+@keyframes loader-plate {
+  from { width: 0; }
+}
+
+@keyframes loader-out {
+  to { transform: translateY(-100%); visibility: hidden; }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
 }
 
 /* Navigation */
@@ -223,8 +313,11 @@ nav {
 
 nav.scrolled {
   background: rgba(26, 15, 14, 0.92);
+  -webkit-backdrop-filter: blur(20px);
   backdrop-filter: blur(20px);
-  padding: 14px 40px;
+  /* vertical only: the side padding stays whatever the breakpoint set, so the bar doesn't jump sideways on scroll */
+  padding-top: 14px;
+  padding-bottom: 14px;
   border-bottom: 1px solid rgba(217, 125, 58, 0.15);
 }
 
@@ -237,6 +330,7 @@ nav.scrolled {
   display: flex;
   align-items: center;
   gap: 10px;
+  white-space: nowrap;
 }
 
 .nav-logo svg {
@@ -295,8 +389,12 @@ nav.scrolled {
   width: 28px;
   height: 2px;
   background: var(--cream);
-  transition: all 0.3s;
+  transition: transform 0.3s, opacity 0.3s;
 }
+
+.nav-hamburger[aria-expanded="true"] span:nth-child(1) { transform: translateY(8px) rotate(45deg); }
+.nav-hamburger[aria-expanded="true"] span:nth-child(2) { opacity: 0; }
+.nav-hamburger[aria-expanded="true"] span:nth-child(3) { transform: translateY(-8px) rotate(-45deg); }
 
 .mobile-menu {
   display: none;
@@ -306,32 +404,45 @@ nav.scrolled {
   z-index: 999;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 40px;
+  /* sizes follow the viewport height so all seven links fit on a phone held sideways; it scrolls if they still don't */
+  gap: clamp(10px, 3.6vh, 40px);
+  padding: 96px 24px 32px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .mobile-menu.active { display: flex; }
+
+/* auto margins centre the list when there is room and let it start at the top when there isn't */
+.mobile-menu a:first-child { margin-top: auto; }
+.mobile-menu a:last-child { margin-bottom: auto; }
 
 .mobile-menu a {
   color: var(--cream);
   text-decoration: none;
   font-family: 'Bebas Neue', sans-serif;
-  font-size: 2.5rem;
+  font-size: clamp(1.5rem, 6.4vh, 2.5rem);
   letter-spacing: 0.1em;
   transition: color 0.3s;
 }
 
 .mobile-menu a:hover { color: var(--orange); }
 
+/* While the menu is open the page behind it must not scroll */
+html.menu-open { overflow: hidden; }
+
 /* Hero */
 .hero {
   min-height: 100vh;
+  /* svh: the height with a phone browser's toolbars showing, so the scroll cue is not hidden behind them. Capped for very tall windows. */
   min-height: min(100svh, 1100px);
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
   overflow: hidden;
+  /* top clears the fixed nav, bottom keeps the buttons clear of the scroll cue, however short the screen is */
+  padding: 110px 0 130px;
   background: radial-gradient(ellipse at 50% 80%, rgba(74, 44, 42, 0.4) 0%, var(--black) 70%);
 }
 
@@ -342,15 +453,20 @@ nav.scrolled {
     linear-gradient(rgba(217, 125, 58, 0.04) 1px, transparent 1px),
     linear-gradient(90deg, rgba(217, 125, 58, 0.04) 1px, transparent 1px);
   background-size: 60px 60px;
+  -webkit-mask-image: radial-gradient(ellipse at center, black 30%, transparent 70%);
   mask-image: radial-gradient(ellipse at center, black 30%, transparent 70%);
+  /* both layers drift a few pixels with the mouse (set from the script) */
+  transition: transform 1s var(--ease-out);
 }
 
 .hero-particles {
   position: absolute;
   inset: 0;
   overflow: hidden;
+  transition: transform 1.2s var(--ease-out);
 }
 
+/* Each particle gets its own position, brightness, drift and timing from the script */
 .particle {
   position: absolute;
   width: 3px;
@@ -358,6 +474,17 @@ nav.scrolled {
   background: var(--orange);
   border-radius: 50%;
   opacity: 0;
+  animation:
+    particle-glow var(--glow, 3s) ease-in-out var(--glow-delay, 0s) infinite alternate,
+    particle-drift var(--drift, 6s) cubic-bezier(0.37, 0, 0.63, 1) var(--drift-delay, 0s) infinite alternate;
+}
+
+@keyframes particle-glow {
+  to { opacity: var(--o, 0.3); }
+}
+
+@keyframes particle-drift {
+  to { transform: translate(var(--dx, 0), var(--dy, -40px)); }
 }
 
 .hero-content {
@@ -400,10 +527,10 @@ nav.scrolled {
 
 .hero-title {
   font-family: 'Bebas Neue', sans-serif;
-  font-weight: 700;
-  font-size: clamp(4rem, 12vw, 11rem);
+  /* sized by width, but held back on a short window so the buttons below stay on the first screen */
+  font-size: clamp(4rem, min(12vw, 22vh), 11rem);
   line-height: 0.9;
-  letter-spacing: -0.02em;
+  letter-spacing: 0.02em;
   color: var(--cream);
   margin-bottom: 10px;
   overflow: hidden;
@@ -599,10 +726,9 @@ section {
 
 .section-title {
   font-family: 'Bebas Neue', sans-serif;
-  font-weight: 700;
   font-size: clamp(2.8rem, 6vw, 5.5rem);
   line-height: 0.95;
-  letter-spacing: -0.01em;
+  letter-spacing: 0.02em;
   color: var(--cream);
   margin-bottom: 30px;
 }
@@ -618,7 +744,6 @@ section {
 /* Philosophy */
 .philosophy {
   background: var(--black);
-  overflow: hidden;
 }
 
 .philosophy-grid {
@@ -731,18 +856,48 @@ section {
   transform: rotate(45deg);
 }
 
-.pillar-body {
-  max-height: 0;
-  overflow: hidden;
-  transition: max-height 0.5s cubic-bezier(0.25, 0.1, 0, 1), padding 0.5s;
+/*
+  Accordion panels (pillars and FAQ) open by growing a grid row from 0fr to 1fr, so a panel is always
+  exactly as tall as its text, at any screen width or text size. Closed panels are also hidden from
+  screen readers, matching aria-expanded on the button.
+
+  Panels only start closed under the .js class (see the script in <head>). With scripts off there is
+  nothing to open them with, so the text is simply shown and the plus icons are left out.
+*/
+.pillar-body,
+.faq-answer {
+  display: grid;
+  grid-template-rows: 1fr;
 }
 
-.pillar.active .pillar-body {
-  max-height: 300px;
-  padding-top: 20px;
+.pillar-body-inner,
+.faq-answer-inner {
+  min-height: 0;
+  overflow: hidden;
 }
+
+.js .pillar-body,
+.js .faq-answer {
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition: grid-template-rows 0.5s cubic-bezier(0.25, 0.1, 0, 1), visibility 0s 0.5s;
+}
+
+.js .pillar.active .pillar-body,
+.js .faq-item.active .faq-answer {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+html:not(.js) .pillar-toggle,
+html:not(.js) .faq-icon { display: none; }
+
+html:not(.js) .pillar-header,
+html:not(.js) .faq-question { cursor: default; }
 
 .pillar-body p {
+  padding-top: 20px;
   font-size: 0.95rem;
   line-height: 1.7;
   color: var(--cream-dark);
@@ -765,7 +920,8 @@ section {
 
 .programs-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  /* four across on a wide screen, then two by two, then a single column (see Responsive at the end) */
+  grid-template-columns: repeat(4, 1fr);
   gap: 24px;
   max-width: 1200px;
   margin: 0 auto;
@@ -780,6 +936,9 @@ section {
   transition: all 0.5s cubic-bezier(0.25, 0.1, 0, 1);
   transform-style: preserve-3d;
   perspective: 1000px;
+  /* a column, so the link at the bottom lines up across a row of cards whatever the text length */
+  display: flex;
+  flex-direction: column;
 }
 
 .program-card::before {
@@ -806,7 +965,7 @@ section {
   text-transform: uppercase;
   color: var(--orange);
   margin-bottom: 16px;
-  display: inline-block;
+  align-self: flex-start;
   padding: 4px 12px;
   border: 1px solid rgba(217, 125, 58, 0.25);
 }
@@ -816,7 +975,7 @@ section {
   font-size: 1.8rem;
   color: var(--cream);
   margin-bottom: 6px;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.03em;
 }
 
 .program-ages {
@@ -872,6 +1031,8 @@ section {
   text-decoration: none;
   display: inline-flex;
   align-items: center;
+  align-self: flex-start;
+  margin-top: auto;
   gap: 8px;
   padding: 12px 0;
   transition: gap 0.3s;
@@ -890,7 +1051,6 @@ section {
 /* Coaching */
 .coaching {
   background: var(--black);
-  overflow: hidden;
 }
 
 .coaching-wrapper {
@@ -912,6 +1072,8 @@ section {
   position: relative;
   overflow: hidden;
   transition: border-color 0.5s;
+  /* each card has its own address (/#uli-paiz); keep it clear of the fixed nav when someone lands on it */
+  scroll-margin-top: 100px;
 }
 
 .coach-card:hover {
@@ -942,7 +1104,7 @@ section {
   font-size: clamp(2rem, 4vw, 2.8rem);
   color: var(--cream);
   margin-bottom: 6px;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.03em;
 }
 
 .coach-title-text {
@@ -1060,7 +1222,8 @@ section {
   font-family: 'Bebas Neue', sans-serif;
   font-size: 1.6rem;
   color: var(--orange);
-  opacity: 0.4;
+  /* muted, but still 3:1 against the card so the numerals stay readable */
+  opacity: 0.65;
   flex-shrink: 0;
   position: relative;
   z-index: 1;
@@ -1184,17 +1347,12 @@ section {
   transform: translateX(-50%) rotate(90deg);
 }
 
-.faq-answer {
-  max-height: 0;
-  overflow: hidden;
-  transition: max-height 0.5s cubic-bezier(0.25, 0.1, 0, 1);
-}
-
 .faq-answer-inner {
-  padding: 0 24px 20px;
+  padding: 0 24px;
 }
 
 .faq-answer p {
+  padding-bottom: 20px;
   font-size: 0.9rem;
   line-height: 1.7;
   color: var(--cream-dark);
@@ -1302,24 +1460,38 @@ section {
   color: var(--cream-dark);
 }
 
+/* Marks a required field; the "* Required" key sits beside the submit button */
+.req { color: var(--orange); }
+
 .form-group input,
 .form-group textarea,
 .form-group select {
-  background: rgba(74, 44, 42, 0.15);
-  border: 1px solid rgba(217, 125, 58, 0.15);
+  background-color: rgba(74, 44, 42, 0.15);
+  border: 1px solid rgba(217, 125, 58, 0.3);
+  border-radius: 0;
   padding: 14px 18px;
   color: var(--cream);
   font-family: 'Source Serif 4', serif;
-  font-size: 0.95rem;
-  outline: none;
-  transition: border-color 0.3s, background 0.3s;
+  /* 16px minimum: iOS Safari zooms the whole page when a smaller field takes focus */
+  font-size: 1rem;
+  /* fixed line and minimum height, so text fields and selects sharing a row are exactly the same height */
+  line-height: 1.5;
+  min-height: 54px;
+  transition: border-color 0.3s, background-color 0.3s;
   -webkit-appearance: none;
+  appearance: none;
 }
 
+/* The native arrow is removed with the rest of the system styling, so draw one: without it a select reads as a text box */
 .form-group select {
   font-family: 'Oswald', sans-serif;
-  font-size: 0.85rem;
+  letter-spacing: 0.02em;
   cursor: pointer;
+  padding-right: 48px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23D97D3A' stroke-width='1.6'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 18px center;
+  background-size: 12px 8px;
 }
 
 .form-group select option {
@@ -1331,7 +1503,14 @@ section {
 .form-group textarea:focus,
 .form-group select:focus {
   border-color: var(--orange);
-  background: rgba(74, 44, 42, 0.25);
+  background-color: rgba(74, 44, 42, 0.25);
+}
+
+.form-group input:focus-visible,
+.form-group textarea:focus-visible,
+.form-group select:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 0;
 }
 
 .form-group textarea {
@@ -1341,11 +1520,28 @@ section {
 
 .form-group input::placeholder,
 .form-group textarea::placeholder {
-  color: rgba(245, 230, 211, 0.5);
+  color: rgba(245, 230, 211, 0.56);
 }
 
 .form-submit {
-  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px 24px;
+}
+
+.form-submit .btn-primary { cursor: pointer; }
+
+/* Submit button while the form is posting, and once it has gone through */
+.form-submit .btn-primary.is-busy { opacity: 0.7; cursor: default; }
+.form-submit .btn-primary.is-done { background: #2E7D32; color: #fff; box-shadow: none; transform: none; }
+
+.form-required {
+  font-family: 'Oswald', sans-serif;
+  font-size: 0.75rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--cream-dark);
 }
 
 .form-status {
@@ -1468,7 +1664,13 @@ footer {
   padding: 26px 26px 24px;
 }
 
-.register-fact-wide { grid-column: 1 / -1; }
+.register-fact-wide { grid-column: 1 / -1; container-type: inline-size; }
+
+/* The value needs about 350px to sit on one line. In a narrower card the place drops to a line of its own and the dot between the two goes. */
+@container (max-width: 360px) {
+  .fact-sep { display: none; }
+  .fact-place { display: block; }
+}
 
 .register-fact-label {
   font-family: 'Oswald', sans-serif;
@@ -1485,6 +1687,7 @@ footer {
   letter-spacing: 0.02em;
   line-height: 1.05;
   color: var(--cream);
+  text-wrap: balance;
 }
 
 .register-fact-note {
@@ -1672,7 +1875,7 @@ footer {
 .process-step h3 {
   font-family: 'Bebas Neue', sans-serif;
   font-size: 2rem;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.03em;
   color: var(--cream);
   margin-bottom: 14px;
 }
@@ -1737,38 +1940,77 @@ footer {
   filter: saturate(0.9) contrast(1.05);
 }
 
-/* Reveal animations: hidden states apply only when the .js class is set (JS on, GSAP loaded, motion allowed) */
-.js .reveal {
-  opacity: 0;
-  transform: translateY(40px);
+/*
+  Entrance animations. Every hidden starting state hangs off the .motion class, which the script in
+  <head> only sets when animation is allowed, so with scripts off or reduced motion on, nothing is hidden.
+*/
+
+/*
+  Scroll reveals. A block waits faded out and offset until the script marks it .is-visible, then eases
+  to whatever opacity and position its own rules give it. The script takes these classes off again
+  afterwards, so each block's own hover transitions apply as normal.
+*/
+.motion .reveal,
+.motion .reveal-left,
+.motion .reveal-right {
+  transition: opacity 0.8s var(--ease-out), transform 0.8s var(--ease-out);
+  transition-delay: calc(var(--stagger, 0) * 80ms);
 }
 
-.js .reveal-left {
-  opacity: 0;
-  transform: translateX(-40px);
+.motion .reveal-left,
+.motion .reveal-right { transition-duration: 0.9s; }
+
+.motion .reveal:not(.is-visible),
+.motion .reveal-left:not(.is-visible),
+.motion .reveal-right:not(.is-visible) { opacity: 0; }
+
+.motion .reveal:not(.is-visible) { transform: translateY(40px); }
+.motion .reveal-left:not(.is-visible) { transform: translateX(-40px); }
+.motion .reveal-right:not(.is-visible) { transform: translateX(40px); }
+
+/* Hero intro: runs on page load, or after the loader on the first view of a session */
+.motion.intro { --intro: 2.2s; }
+
+.motion .hero-title .line-inner {
+  animation: hero-line 1s cubic-bezier(0.22, 1, 0.36, 1) var(--intro, 0s) both;
 }
 
-.js .reveal-right {
-  opacity: 0;
-  transform: translateX(40px);
-}
+.motion .hero-title .line + .line .line-inner { animation-delay: calc(var(--intro, 0s) + 0.15s); }
 
-.js .hero-title .line-inner { transform: translateY(110%); }
-.js .hero-badge,
-.js .hero-cta,
-.js .hero-scroll { opacity: 0; }
+.motion .hero-badge { animation: fade-in 0.6s ease-out calc(var(--intro, 0s) + 0.65s) both; }
+.motion .hero-cta { animation: fade-in 0.6s ease-out calc(var(--intro, 0s) + 0.95s) both; }
+.motion .hero-scroll { animation: fade-in 0.6s ease-out calc(var(--intro, 0s) + 1.45s) both; }
+
+@keyframes hero-line {
+  from { transform: translateY(110%); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .hero-badge-dot,
+  .register-status::before,
   .scroll-line { animation: none; }
   .ticker { white-space: normal; }
   .ticker-track { animation: none; display: block; text-align: center; }
   .ticker-group { flex-wrap: wrap; justify-content: center; row-gap: 8px; }
   .ticker-group[aria-hidden="true"] { display: none; }
+  .js .pillar-body,
+  .js .faq-answer { transition: none; }
 }
 
 /* Responsive */
+
+/* Program cards go two by two before four across gets cramped */
+@media (max-width: 1279px) {
+  .programs-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* The seven nav links plus the logo need about 1020px, so the menu button takes over below that with room to spare */
+@media (max-width: 1100px) {
+  .nav-links { display: none; }
+  .nav-hamburger { display: flex; }
+}
+
 @media (max-width: 1024px) {
   .philosophy-grid { grid-template-columns: 1fr; gap: 50px; }
   .philosophy-left { position: relative; top: auto; }
@@ -1781,26 +2023,28 @@ footer {
 
 @media (max-width: 768px) {
   section { padding: 80px 24px; }
-  
-  .nav-links { display: none; }
-  .nav-hamburger { display: flex; }
-  
+  /* Section padding is smaller than the fixed nav from here down, so in-page links stop a little short of the section */
+  section[id] { scroll-margin-top: 20px; }
+
   .skills-list { grid-template-columns: 1fr; }
   .stats-grid { grid-template-columns: repeat(2, 1fr); row-gap: 40px; }
   .stats-band { padding: 56px 24px; }
   .programs-grid { grid-template-columns: 1fr; }
   .form-row { grid-template-columns: 1fr; }
-  
+
   .hero-title { font-size: clamp(3rem, 14vw, 5rem); }
-  
+
   .coach-stats { gap: 20px; }
-  
+
   .cta-section { padding: 100px 24px; }
 }
 
 @media (max-width: 480px) {
   nav { padding: 16px 20px; }
   section { padding: 60px 16px; }
+  section[id] { scroll-margin-top: 40px; }
+  .section-label { letter-spacing: 0.28em; gap: 12px; }
+  .section-label::before { width: 28px; }
   .program-card { padding: 30px 22px; }
   .coach-card { padding: 36px 24px; }
   .stats-band { padding: 48px 16px; }
@@ -1808,9 +2052,55 @@ footer {
   .register-fact { padding: 22px 20px; }
   .stat-label { font-size: 0.75rem; letter-spacing: 0.18em; }
 }
+
+/* The narrowest phones: keep the logo on one line next to the menu button, and the badge on one line */
+@media (max-width: 359px) {
+  nav { padding-left: 16px; padding-right: 16px; }
+  .nav-logo { font-size: 1.4rem; gap: 8px; }
+  .hero-badge { padding-left: 16px; padding-right: 16px; gap: 8px; }
+  .hero-badge span { letter-spacing: 0.16em; }
+}
+
+/* Short screens (a phone held sideways): tighten the hero so the buttons stay on the first screen */
+@media (max-height: 560px) {
+  .hero { padding: 92px 0 36px; }
+  .hero-badge { margin-bottom: 18px; padding: 6px 20px; }
+  .hero-title { font-size: clamp(2.4rem, min(17vh, 14vw), 5rem); }
+  .hero-sub { margin-bottom: 22px; }
+  .hero-cta .btn-primary,
+  .hero-cta .btn-secondary { padding: 14px 30px; }
+  /* hidden rather than removed, so its fade-in doesn't start over when a phone is turned back upright */
+  .hero-scroll { visibility: hidden; }
+}
+
+/* Printing: dark ink on white paper, every block and accordion panel shown, no fixed bar, loader or form */
+@media print {
+  * {
+    color: #1A0F0E !important;
+    -webkit-text-stroke-width: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+    animation: none !important;
+    transition: none !important;
+  }
+  .motion .reveal,
+  .motion .reveal-left,
+  .motion .reveal-right { opacity: 1 !important; transform: none !important; }
+  .js .pillar-body,
+  .js .faq-answer { grid-template-rows: 1fr; visibility: visible; }
+  nav { position: static; }
+  .loader, .skip-link, .nav-links, .nav-hamburger, .mobile-menu, .hero-bg-grid, .hero-particles,
+  .hero-scroll, .hero-cta, .ticker, .pillar-toggle, .faq-icon, .contact-form { display: none !important; }
+  .section-label::before, .register-status::before, .hero-badge-dot { display: none; }
+  .hero { min-height: 0; padding: 24px 0; }
+  section { padding-top: 28px; padding-bottom: 28px; }
+  .program-card, .coach-card, .process-step, .pillar, .faq-item, .skill-item, .register-fact { break-inside: avoid; }
+}
 </style>
 </head>
 <body>
+
+<a class="skip-link" href="#main">Skip to content</a>
 
 <!-- Loading Screen -->
 <div class="loader" aria-hidden="true">
@@ -1846,24 +2136,24 @@ footer {
     <li><a href="#contact">Contact</a></li>
     <li><a href="#register" class="nav-cta">Register</a></li>
   </ul>
-  <button type="button" class="nav-hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false" aria-controls="mobileMenu" onclick="toggleMenu()">
+  <button type="button" class="nav-hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false" aria-controls="mobileMenu">
     <span></span><span></span><span></span>
   </button>
 </nav>
 
 <!-- Mobile Menu -->
 <div class="mobile-menu" id="mobileMenu">
-  <a href="#philosophy" onclick="toggleMenu()">Philosophy</a>
-  <a href="#programs" onclick="toggleMenu()">Programs</a>
-  <a href="#coaching" onclick="toggleMenu()">Coaches</a>
-  <a href="#skills" onclick="toggleMenu()">Skills</a>
-  <a href="#details" onclick="toggleMenu()">Details</a>
-  <a href="#contact" onclick="toggleMenu()">Contact</a>
-  <a href="#register" class="mobile-cta" onclick="toggleMenu()">Register</a>
+  <a href="#philosophy">Philosophy</a>
+  <a href="#programs">Programs</a>
+  <a href="#coaching">Coaches</a>
+  <a href="#skills">Skills</a>
+  <a href="#details">Details</a>
+  <a href="#contact">Contact</a>
+  <a href="#register" class="mobile-cta">Register</a>
 </div>
 </header>
 
-<main>
+<main id="main">
 
 <!-- Hero -->
 <section class="hero" id="hero">
@@ -1959,7 +2249,7 @@ footer {
       </li>
       <li class="register-fact register-fact-wide">
         <div class="register-fact-label">Format &amp; Location</div>
-        <div class="register-fact-value">Small Groups or 1-on-1 · Salinas</div>
+        <div class="register-fact-value">Small Groups or 1-on-1 <span class="fact-sep" aria-hidden="true">·</span> <span class="fact-place">Salinas</span></div>
         <div class="register-fact-note">Groups of 3–6 athletes or private sessions, in Salinas. Open to athletes from across Monterey County.</div>
       </li>
     </ul>
@@ -1975,8 +2265,8 @@ footer {
       <p class="section-subtitle reveal">Great linemen aren't born—they're built. Through systematic development of technique, functional strength, and football intelligence, we develop athletes who control the line of scrimmage on every snap.</p>
     </div>
     <div class="pillars">
-      <div class="pillar reveal" data-pillar>
-        <h3 class="pillar-heading"><button type="button" class="pillar-header" aria-expanded="false" aria-controls="pillar-1" onclick="togglePillar(this)">
+      <div class="pillar reveal active" data-pillar>
+        <h3 class="pillar-heading"><button type="button" class="pillar-header" aria-expanded="true" aria-controls="pillar-1">
           <span class="pillar-icon">
             <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
           </span>
@@ -1984,11 +2274,13 @@ footer {
           <span class="pillar-toggle" aria-hidden="true"></span>
         </button></h3>
         <div class="pillar-body" id="pillar-1">
-          <p>Footwork, hand placement, and leverage mechanics form the bedrock of dominant line play. We break down every movement into teachable, repeatable components—building muscle memory through thousands of reps until proper technique becomes instinct. From initial stance to finish, every detail matters.</p>
+          <div class="pillar-body-inner">
+            <p>Footwork, hand placement, and leverage mechanics form the bedrock of dominant line play. We break down every movement into teachable, repeatable components—building muscle memory through thousands of reps until proper technique becomes instinct. From initial stance to finish, every detail matters.</p>
+          </div>
         </div>
       </div>
       <div class="pillar reveal" data-pillar>
-        <h3 class="pillar-heading"><button type="button" class="pillar-header" aria-expanded="false" aria-controls="pillar-2" onclick="togglePillar(this)">
+        <h3 class="pillar-heading"><button type="button" class="pillar-header" aria-expanded="false" aria-controls="pillar-2">
           <span class="pillar-icon">
             <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/><path d="M12 8v8"/></svg>
           </span>
@@ -1996,11 +2288,13 @@ footer {
           <span class="pillar-toggle" aria-hidden="true"></span>
         </button></h3>
         <div class="pillar-body" id="pillar-2">
-          <p>Football power, not bodybuilding. We develop explosive strength that translates directly to the field—drive blocking power, anchor strength, and the functional athleticism needed to dominate in space. Every exercise has a purpose connected to on-field performance.</p>
+          <div class="pillar-body-inner">
+            <p>Football power, not bodybuilding. We develop explosive strength that translates directly to the field—drive blocking power, anchor strength, and the functional athleticism needed to dominate in space. Every exercise has a purpose connected to on-field performance.</p>
+          </div>
         </div>
       </div>
       <div class="pillar reveal" data-pillar>
-        <h3 class="pillar-heading"><button type="button" class="pillar-header" aria-expanded="false" aria-controls="pillar-3" onclick="togglePillar(this)">
+        <h3 class="pillar-heading"><button type="button" class="pillar-header" aria-expanded="false" aria-controls="pillar-3">
           <span class="pillar-icon">
             <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 2v20"/><path d="M2 12h20"/><circle cx="12" cy="12" r="4"/></svg>
           </span>
@@ -2008,11 +2302,13 @@ footer {
           <span class="pillar-toggle" aria-hidden="true"></span>
         </button></h3>
         <div class="pillar-body" id="pillar-3">
-          <p>Finishing blocks, relentless effort, and the discipline to execute when fatigue sets in. We develop linemen who play through the whistle every rep, who embrace contact, and who understand that the trenches are won by the player who refuses to quit. Toughness isn't optional—it's the standard.</p>
+          <div class="pillar-body-inner">
+            <p>Finishing blocks, relentless effort, and the discipline to execute when fatigue sets in. We develop linemen who play through the whistle every rep, who embrace contact, and who understand that the trenches are won by the player who refuses to quit. Toughness isn't optional—it's the standard.</p>
+          </div>
         </div>
       </div>
       <div class="pillar reveal" data-pillar>
-        <h3 class="pillar-heading"><button type="button" class="pillar-header" aria-expanded="false" aria-controls="pillar-4" onclick="togglePillar(this)">
+        <h3 class="pillar-heading"><button type="button" class="pillar-header" aria-expanded="false" aria-controls="pillar-4">
           <span class="pillar-icon">
             <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 8h20"/><path d="M9 4v16"/></svg>
           </span>
@@ -2020,7 +2316,9 @@ footer {
           <span class="pillar-toggle" aria-hidden="true"></span>
         </button></h3>
         <div class="pillar-body" id="pillar-4">
-          <p>Understanding defensive schemes, reading fronts, and making real-time adjustments that separate good linemen from great ones. Our athletes learn to study film, recognize alignment cues, and anticipate the chess match in the trenches before the snap. Intelligence wins in the fourth quarter.</p>
+          <div class="pillar-body-inner">
+            <p>Understanding defensive schemes, reading fronts, and making real-time adjustments that separate good linemen from great ones. Our athletes learn to study film, recognize alignment cues, and anticipate the chess match in the trenches before the snap. Intelligence wins in the fourth quarter.</p>
+          </div>
         </div>
       </div>
     </div>
@@ -2077,7 +2375,7 @@ footer {
         <li>Strength foundations</li>
         <li>Football character development</li>
       </ul>
-      <a href="#contact" class="program-cta" aria-label="Contact us about Youth Development">Contact for Details <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 8h10m0 0L9 4m4 4L9 12" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></a>
+      <a href="#contact" class="program-cta" aria-label="Contact for details about Youth Development">Contact for Details <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 8h10m0 0L9 4m4 4L9 12" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></a>
     </div>
     <div class="program-card reveal" data-tilt>
       <div class="program-level">Advanced</div>
@@ -2091,7 +2389,7 @@ footer {
         <li>Film study & football IQ</li>
         <li>College preparation</li>
       </ul>
-      <a href="#contact" class="program-cta" aria-label="Contact us about High School Training">Contact for Details <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 8h10m0 0L9 4m4 4L9 12" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></a>
+      <a href="#contact" class="program-cta" aria-label="Contact for details about High School Training">Contact for Details <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 8h10m0 0L9 4m4 4L9 12" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></a>
     </div>
     <div class="program-card reveal" data-tilt>
       <div class="program-level">Specialist</div>
@@ -2105,7 +2403,7 @@ footer {
         <li>Game situation work</li>
         <li>Individual film breakdown</li>
       </ul>
-      <a href="#contact" class="program-cta" aria-label="Contact us about Position-Specific Training">Contact for Details <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 8h10m0 0L9 4m4 4L9 12" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></a>
+      <a href="#contact" class="program-cta" aria-label="Contact for details about Position-Specific Training">Contact for Details <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 8h10m0 0L9 4m4 4L9 12" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></a>
     </div>
     <div class="program-card reveal" data-tilt>
       <div class="program-level">Conditioning</div>
@@ -2119,7 +2417,7 @@ footer {
         <li>Speed & agility work</li>
         <li>Nutrition guidance</li>
       </ul>
-      <a href="#contact" class="program-cta" aria-label="Contact us about Off-Season Conditioning">Contact for Details <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 8h10m0 0L9 4m4 4L9 12" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></a>
+      <a href="#contact" class="program-cta" aria-label="Contact for details about Off-Season Conditioning">Contact for Details <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 8h10m0 0L9 4m4 4L9 12" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></a>
     </div>
   </div>
 </section>
@@ -2291,7 +2589,7 @@ footer {
       <h3 class="section-label reveal" style="margin-bottom:30px">Frequently Asked Questions</h3>
       <div class="faq-list">
         <div class="faq-item reveal">
-          <h4 class="faq-heading"><button type="button" class="faq-question" aria-expanded="false" aria-controls="faq-1" onclick="toggleFaq(this)">
+          <h4 class="faq-heading"><button type="button" class="faq-question" aria-expanded="false" aria-controls="faq-1">
             What experience level does my athlete need?
             <span class="faq-icon" aria-hidden="true"></span>
           </button></h4>
@@ -2302,7 +2600,7 @@ footer {
           </div>
         </div>
         <div class="faq-item reveal">
-          <h4 class="faq-heading"><button type="button" class="faq-question" aria-expanded="false" aria-controls="faq-2" onclick="toggleFaq(this)">
+          <h4 class="faq-heading"><button type="button" class="faq-question" aria-expanded="false" aria-controls="faq-2">
             What should athletes bring to training?
             <span class="faq-icon" aria-hidden="true"></span>
           </button></h4>
@@ -2313,7 +2611,7 @@ footer {
           </div>
         </div>
         <div class="faq-item reveal">
-          <h4 class="faq-heading"><button type="button" class="faq-question" aria-expanded="false" aria-controls="faq-3" onclick="toggleFaq(this)">
+          <h4 class="faq-heading"><button type="button" class="faq-question" aria-expanded="false" aria-controls="faq-3">
             How long are training sessions?
             <span class="faq-icon" aria-hidden="true"></span>
           </button></h4>
@@ -2324,7 +2622,7 @@ footer {
           </div>
         </div>
         <div class="faq-item reveal">
-          <h4 class="faq-heading"><button type="button" class="faq-question" aria-expanded="false" aria-controls="faq-4" onclick="toggleFaq(this)">
+          <h4 class="faq-heading"><button type="button" class="faq-question" aria-expanded="false" aria-controls="faq-4">
             Do you only train offensive linemen?
             <span class="faq-icon" aria-hidden="true"></span>
           </button></h4>
@@ -2335,7 +2633,7 @@ footer {
           </div>
         </div>
         <div class="faq-item reveal">
-          <h4 class="faq-heading"><button type="button" class="faq-question" aria-expanded="false" aria-controls="faq-5" onclick="toggleFaq(this)">
+          <h4 class="faq-heading"><button type="button" class="faq-question" aria-expanded="false" aria-controls="faq-5">
             Can this help my athlete get recruited?
             <span class="faq-icon" aria-hidden="true"></span>
           </button></h4>
@@ -2346,7 +2644,7 @@ footer {
           </div>
         </div>
         <div class="faq-item reveal">
-          <h4 class="faq-heading"><button type="button" class="faq-question" aria-expanded="false" aria-controls="faq-7" onclick="toggleFaq(this)">
+          <h4 class="faq-heading"><button type="button" class="faq-question" aria-expanded="false" aria-controls="faq-7">
             When does the off-season start, and what does it cost?
             <span class="faq-icon" aria-hidden="true"></span>
           </button></h4>
@@ -2357,7 +2655,7 @@ footer {
           </div>
         </div>
         <div class="faq-item reveal">
-          <h4 class="faq-heading"><button type="button" class="faq-question" aria-expanded="false" aria-controls="faq-6" onclick="toggleFaq(this)">
+          <h4 class="faq-heading"><button type="button" class="faq-question" aria-expanded="false" aria-controls="faq-6">
             Where do training sessions take place?
             <span class="faq-icon" aria-hidden="true"></span>
           </button></h4>
@@ -2457,17 +2755,17 @@ footer {
       </div>
       <div class="form-row">
         <div class="form-group">
-          <label for="name">Parent / Guardian Name</label>
-          <input type="text" id="name" name="name" autocomplete="name" placeholder="Your name" required>
+          <label for="name">Parent / Guardian Name <span class="req" aria-hidden="true">*</span></label>
+          <input type="text" id="name" name="name" autocomplete="name" autocapitalize="words" placeholder="Your name" required>
         </div>
         <div class="form-group">
-          <label for="athlete">Athlete Name</label>
-          <input type="text" id="athlete" name="athlete" autocomplete="off" placeholder="Athlete's name">
+          <label for="athlete">Athlete Name <span class="req" id="athleteReq" aria-hidden="true" hidden>*</span></label>
+          <input type="text" id="athlete" name="athlete" autocomplete="off" autocapitalize="words" placeholder="Athlete's name">
         </div>
       </div>
       <div class="form-row">
         <div class="form-group">
-          <label for="email">Email</label>
+          <label for="email">Email <span class="req" aria-hidden="true">*</span></label>
           <input type="email" id="email" name="email" autocomplete="email" placeholder="your@email.com" required>
         </div>
         <div class="form-group">
@@ -2510,7 +2808,7 @@ footer {
         </div>
         <div class="form-group">
           <label for="school">School</label>
-          <input type="text" id="school" name="school" autocomplete="off" placeholder="Current school">
+          <input type="text" id="school" name="school" autocomplete="off" autocapitalize="words" placeholder="Current school">
         </div>
       </div>
       <div class="form-group">
@@ -2522,9 +2820,10 @@ footer {
         <label for="gotcha">Leave this field empty</label>
         <input type="text" id="gotcha" name="_gotcha" tabindex="-1" autocomplete="off">
       </div>
-      <p class="form-note">Registering saves your athlete's spot. We'll follow up with the January schedule, location, and first-session paperwork.</p>
+      <p class="form-note" id="formNote">Registering saves your athlete's spot. We'll follow up with the January schedule, location, and first-session paperwork.</p>
       <div class="form-submit">
         <button type="submit" class="btn-primary" id="formSubmit">Register <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h10m0 0L9 4m4 4L9 12" stroke="currentColor" stroke-width="1.5"/></svg></button>
+        <span class="form-required"><span class="req" aria-hidden="true">*</span> Required</span>
       </div>
       <p class="form-status" id="formStatus" role="status" aria-live="polite"></p>
     </form>
@@ -2541,367 +2840,276 @@ footer {
   </div>
 </footer>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" integrity="sha512-7eHRwcbYkK4d9g/6tD/mhkf++eoTHwpNM9woBxtPUBWm67zeAfFC+HrdoE2GanKeocly/VxeLvIqwvCdk7qScg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js" integrity="sha512-onMTRKJBKz8M1TnqqDuGBlowlH0ohFzMXYRNebz+yOcc5TQr/zAKsthzhuv0hiyUKEiQEQXEynnXCvNTOk50dg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script>
-// Animations run only when GSAP loaded and the visitor allows motion; otherwise the page stays fully visible.
-const animate = !!(window.gsap && window.ScrollTrigger) &&
-  !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-if (!animate) document.documentElement.classList.remove('js');
+// Everything interactive on the page, with no outside libraries. The classes that decide what may
+// animate (js, motion, intro) were set by the short script in <head>.
+(() => {
+  const root = document.documentElement;
+  const $ = (selector, scope = document) => scope.querySelector(selector);
+  const $$ = (selector, scope = document) => Array.from(scope.querySelectorAll(selector));
 
-document.getElementById('year').textContent = new Date().getFullYear();
+  // This script is running, so the accordions work, even if the safety net in <head> has already fired
+  root.classList.add('js');
+  const motion = root.classList.contains('motion');
 
-if (animate) {
-  // ===== HERO ANIMATIONS =====
-  function animateHero() {
-    gsap.timeline()
-      .to('.hero-title .line-inner', { y: 0, duration: 1, stagger: 0.15, ease: 'power4.out' })
-      .to('.hero-badge', { opacity: 1, y: 0, duration: 0.6, ease: 'power2.out' }, '-=0.5')
-      .to('.hero-cta', { opacity: 1, y: 0, duration: 0.6, ease: 'power2.out' }, '-=0.3')
-      .to('.hero-scroll', { opacity: 0.6, duration: 0.6 }, '-=0.1');
-  }
+  $('#year').textContent = new Date().getFullYear();
 
   // ===== LOADER =====
-  // Plays once per browser session, starting as soon as the page is parsed rather than
-  // after every image/script finishes loading. Repeat views in the same session skip it.
-  const loader = document.querySelector('.loader');
-  let introSeen = false;
-  try {
-    introSeen = sessionStorage.getItem('hwl-intro') === '1';
-    sessionStorage.setItem('hwl-intro', '1');
-  } catch (e) {}
-
-  if (introSeen) {
+  // The stylesheet plays it. Once it has slid away, or when it is not shown at all, it leaves the page.
+  const loader = $('.loader');
+  if (motion && root.classList.contains('intro')) {
+    loader.addEventListener('animationend', event => {
+      if (event.target === loader) loader.remove();
+    });
+    // The slide-away ends 2.2 seconds in. If that event never arrives, the loader still must not stay up.
+    setTimeout(() => loader.remove(), 3000);
+  } else {
     loader.remove();
-    const fontsReady = document.fonts ? document.fonts.ready : Promise.resolve();
-    Promise.race([fontsReady, new Promise(r => setTimeout(r, 600))]).then(animateHero);
-  } else {
-    gsap.to('#loader-text', { opacity: 1, duration: 0.4, delay: 0.2 });
+  }
 
-    ['lp1', 'lp2', 'lp3', 'lp4'].forEach((id, i) => {
-      setTimeout(() => document.getElementById(id).classList.add('loaded'), 300 + i * 200);
-    });
+  // ===== HERO BACKGROUND =====
+  if (motion) {
+    // Thirty drifting sparks. The stylesheet animates each one from the values set here.
+    const field = $('#particles');
+    const between = (min, max) => (min + Math.random() * (max - min)).toFixed(2);
+    for (let i = 0; i < 30; i++) {
+      const spark = document.createElement('div');
+      spark.className = 'particle';
+      spark.style.cssText = [
+        `left:${between(0, 100)}%`, `top:${between(0, 100)}%`,
+        `--o:${between(0.1, 0.5)}`, `--glow:${between(2, 5)}s`, `--glow-delay:${between(0, 3)}s`,
+        `--dx:${between(-20, 20)}px`, `--dy:${between(-100, -20)}px`,
+        `--drift:${between(4, 10)}s`, `--drift-delay:${between(0, 3)}s`
+      ].join(';');
+      field.appendChild(spark);
+    }
 
-    setTimeout(() => {
-      gsap.to(loader, {
-        yPercent: -100,
-        duration: 0.8,
-        ease: 'power3.inOut',
-        onComplete: () => {
-          loader.remove();
-          animateHero();
-        }
+    // With a mouse, the grid and the sparks lean a few pixels toward the pointer
+    if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+      const grid = $('.hero-bg-grid');
+      let latest = null;
+      $('.hero').addEventListener('mousemove', event => {
+        const scheduled = latest !== null;
+        latest = event;
+        if (scheduled) return;
+        requestAnimationFrame(() => {
+          const x = (latest.clientX / window.innerWidth - 0.5) * 2;
+          const y = (latest.clientY / window.innerHeight - 0.5) * 2;
+          latest = null;
+          grid.style.transform = `translate(${x * 15}px, ${y * 15}px)`;
+          field.style.transform = `translate(${x * 8}px, ${y * 8}px)`;
+        });
       });
-    }, 1400);
+    }
   }
 
-  // ===== PARTICLES =====
-  const particleContainer = document.getElementById('particles');
-  for (let i = 0; i < 30; i++) {
-    const p = document.createElement('div');
-    p.className = 'particle';
-    p.style.left = Math.random() * 100 + '%';
-    p.style.top = Math.random() * 100 + '%';
-    particleContainer.appendChild(p);
+  // ===== SCROLL REVEALS =====
+  if (motion) {
+    const waiting = new Set($$('.reveal, .reveal-left, .reveal-right'));
+    $$('.skill-item').forEach((item, i) => item.style.setProperty('--stagger', i));
 
-    gsap.to(p, {
-      opacity: Math.random() * 0.4 + 0.1,
-      duration: Math.random() * 3 + 2,
-      repeat: -1,
-      yoyo: true,
-      delay: Math.random() * 3
+    // The stats band counts up to the number already written in the HTML
+    $$('[data-count]').forEach(el => { el.textContent = '0'; });
+    const counted = new Set(); // counters that have finished, or were cut short for a printout
+    const countUp = el => {
+      const target = Number(el.dataset.count);
+      const began = performance.now();
+      const step = now => {
+        if (counted.has(el)) return;
+        const t = Math.min(Math.max(now - began, 0) / 1600, 1);
+        el.textContent = Math.round(target * (1 - Math.pow(1 - t, 3)));
+        if (t < 1) requestAnimationFrame(step);
+        else counted.add(el);
+      };
+      requestAnimationFrame(step);
+    };
+
+    const show = el => {
+      if (!waiting.delete(el)) return;
+      watcher.unobserve(el);
+      el.classList.add('is-visible');
+      $$('[data-count]', el).forEach(countUp);
+      // Entrance over: hand the block back to its own styles so its hover transitions work again
+      setTimeout(() => el.classList.remove('reveal', 'reveal-left', 'reveal-right', 'is-visible'), 1700);
+    };
+
+    // A block is due once its top edge is 130px above the bottom of the screen. The very tall top
+    // margin also counts everything already scrolled past, so a jump straight to #contact leaves no gaps.
+    const watcher = new IntersectionObserver(entries => {
+      entries.forEach(entry => { if (entry.isIntersecting) show(entry.target); });
+    }, { rootMargin: '100000px 0px -130px 0px' });
+    waiting.forEach(el => watcher.observe(el));
+
+    // At the very end of the page a block can sit below that line with no scroll left to reach it
+    new IntersectionObserver((entries, self) => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      self.disconnect();
+      Array.from(waiting).forEach(show);
+    }).observe($('footer'));
+
+    // A printout shows the whole page at once: nothing may still be waiting, and the counters show their final numbers
+    window.addEventListener('beforeprint', () => {
+      Array.from(waiting).forEach(show);
+      $$('[data-count]').forEach(el => { counted.add(el); el.textContent = el.dataset.count; });
     });
+  }
 
-    gsap.to(p, {
-      y: Math.random() * -80 - 20,
-      x: Math.random() * 40 - 20,
-      duration: Math.random() * 6 + 4,
-      repeat: -1,
-      yoyo: true,
-      ease: 'sine.inOut',
-      delay: Math.random() * 3
+  // ===== NAV =====
+  const navbar = $('#navbar');
+  const markScrolled = () => navbar.classList.toggle('scrolled', window.scrollY > 80);
+  window.addEventListener('scroll', markScrolled, { passive: true });
+  markScrolled();
+
+  // ===== MOBILE MENU =====
+  const menu = $('#mobileMenu');
+  const hamburger = $('#hamburger');
+  const behindMenu = [$('.skip-link'), $('main'), $('footer')];
+  const menuIsOpen = () => menu.classList.contains('active');
+
+  const setMenu = open => {
+    menu.classList.toggle('active', open);
+    root.classList.toggle('menu-open', open); // stops the page scrolling behind the menu
+    hamburger.setAttribute('aria-expanded', open);
+    hamburger.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+    behindMenu.forEach(el => { el.inert = open; }); // keeps Tab and screen readers inside the menu
+  };
+
+  hamburger.addEventListener('click', () => setMenu(!menuIsOpen()));
+  menu.addEventListener('click', event => { if (event.target.closest('a')) setMenu(false); });
+  $('.nav-logo').addEventListener('click', () => setMenu(false));
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !menuIsOpen()) return;
+    setMenu(false);
+    hamburger.focus();
+  });
+
+  // The menu button only exists on narrower screens. If the window grows past that, close the menu.
+  const wide = window.matchMedia('(min-width: 1101px)');
+  const closeWhenWide = () => { if (wide.matches) setMenu(false); };
+  if (wide.addEventListener) wide.addEventListener('change', closeWhenWide);
+  else wide.addListener(closeWhenWide);
+
+  // ===== ACCORDIONS (philosophy pillars, FAQ): one panel open at a time in each group =====
+  const accordion = (itemSelector, buttonSelector) => {
+    const items = $$(itemSelector);
+    items.forEach(item => {
+      $(buttonSelector, item).addEventListener('click', () => {
+        const opening = !item.classList.contains('active');
+        items.forEach(other => {
+          const open = opening && other === item;
+          other.classList.toggle('active', open);
+          $(buttonSelector, other).setAttribute('aria-expanded', open);
+        });
+      });
+    });
+  };
+  accordion('.pillar', '.pillar-header');
+  accordion('.faq-item', '.faq-question');
+
+  // ===== PROGRAM CARDS: tilt toward the pointer (mouse only, never on touch) =====
+  if (motion && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    $$('[data-tilt]').forEach(card => {
+      card.addEventListener('mousemove', event => {
+        const box = card.getBoundingClientRect();
+        const x = (event.clientX - box.left) / box.width;
+        const y = (event.clientY - box.top) / box.height;
+        card.style.transform =
+          `perspective(1000px) rotateX(${(y - 0.5) * 6}deg) rotateY(${(x - 0.5) * -6}deg) translateY(-4px)`;
+        card.style.setProperty('--mouse-x', x * 100 + '%');
+        card.style.setProperty('--mouse-y', y * 100 + '%');
+      });
+      card.addEventListener('mouseleave', () => { card.style.transform = ''; });
     });
   }
 
-  // ===== SCROLL ANIMATIONS =====
-  gsap.registerPlugin(ScrollTrigger);
+  // ===== CONTACT FORM (Formspree) =====
+  const CONTACT_EMAIL = 'contact@heavyweightlineman.com';
+  const form = $('#contactForm');
+  const formStatus = $('#formStatus');
+  const formSubject = $('#formSubject');
+  const formSubmit = $('#formSubmit');
+  const formNote = $('#formNote');
+  const interest = $('#interest');
+  const athlete = $('#athlete');
+  const athleteMark = $('#athleteReq');
+  const isRegistration = () => interest.value.startsWith('Off-season');
 
-  // Reveal animations
-  document.querySelectorAll('.reveal').forEach(el => {
-    gsap.to(el, {
-      scrollTrigger: {
-        trigger: el,
-        start: 'top bottom-=130',
-        once: true
-      },
-      opacity: 1,
-      y: 0,
-      duration: 0.8,
-      ease: 'power2.out'
-    });
-  });
+  // Registration or general question: the athlete's name is only required for a registration, and the
+  // button, the note under the form and the email subject follow the choice so the inbox is easy to sort.
+  const syncFormMode = () => {
+    const registering = isRegistration();
+    athlete.required = registering;
+    athleteMark.hidden = !registering;
+    formNote.hidden = !registering;
+    formSubmit.firstChild.textContent = registering ? 'Register ' : 'Send Message ';
+  };
+  interest.addEventListener('change', syncFormMode);
+  syncFormMode();
 
-  document.querySelectorAll('.reveal-left').forEach(el => {
-    gsap.to(el, {
-      scrollTrigger: {
-        trigger: el,
-        start: 'top bottom-=130',
-        once: true
-      },
-      opacity: 1,
-      x: 0,
-      duration: 0.9,
-      ease: 'power2.out'
-    });
-  });
+  const fieldSummary = () => {
+    const value = id => $('#' + id).value.trim();
+    const lines = [
+      ['Interest', value('interest')], ['Parent/guardian', value('name')], ['Athlete', value('athlete')],
+      ['Email', value('email')], ['Phone', value('phone')], ['Level', value('level')],
+      ['Position', value('position')], ['Format', value('program')], ['School', value('school')]
+    ].filter(([, text]) => text).map(([label, text]) => `${label}: ${text}`).join('\n');
+    return lines + (value('message') ? `\n\n${value('message')}` : '');
+  };
 
-  document.querySelectorAll('.reveal-right').forEach(el => {
-    gsap.to(el, {
-      scrollTrigger: {
-        trigger: el,
-        start: 'top bottom-=130',
-        once: true
-      },
-      opacity: 1,
-      x: 0,
-      duration: 0.9,
-      ease: 'power2.out'
-    });
-  });
+  // If the post fails, offer the same details as a ready-to-send email instead
+  const showEmailFallback = () => {
+    const link = document.createElement('a');
+    link.href = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(formSubject.value)}&body=${encodeURIComponent(fieldSummary())}`;
+    link.textContent = `Email it to ${CONTACT_EMAIL} instead`;
+    formStatus.textContent = 'We couldn’t send your message from this form. ';
+    formStatus.append(link, '. Your details are already filled in.');
+  };
 
-  // Stagger skill items
-  gsap.utils.toArray('.skill-item').forEach((item, i) => {
-    gsap.to(item, {
-      scrollTrigger: {
-        trigger: item,
-        start: 'top bottom-=100',
-        once: true
-      },
-      opacity: 1,
-      y: 0,
-      duration: 0.6,
-      delay: i * 0.08,
-      ease: 'power2.out'
-    });
-  });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const registering = isRegistration();
+    const who = athlete.value.trim() || $('#name').value.trim();
+    const buttonLabel = formSubmit.innerHTML;
+    formSubject.value = registering
+      ? `Off-season registration: ${who}`
+      : `Question from ${who} (heavyweightlineman.com)`;
 
-  // Elements near the page bottom can sit below their trigger line even at max scroll
-  // (tall viewports, crawler renders); reveal those outright.
-  function revealUnreachable() {
-    const max = ScrollTrigger.maxScroll(window);
-    ScrollTrigger.getAll().forEach(st => {
-      if (st.start > max && st.animation) st.animation.play();
-    });
-  }
-  ScrollTrigger.addEventListener('refresh', revealUnreachable);
+    formStatus.textContent = '';
+    formSubmit.disabled = true;
+    formSubmit.classList.add('is-busy');
+    formSubmit.firstChild.textContent = 'Sending… ';
 
-  // Count up the stats band numbers when they scroll into view (final values are already in the HTML)
-  document.querySelectorAll('[data-count]').forEach(el => {
-    const target = +el.dataset.count;
-    const counter = { v: 0 };
-    el.textContent = '0';
-    gsap.to(counter, {
-      v: target,
-      duration: 1.6,
-      ease: 'power2.out',
-      scrollTrigger: { trigger: el, start: 'top bottom-=100', once: true },
-      onUpdate: () => { el.textContent = Math.round(counter.v); }
-    });
-  });
+    try {
+      const response = await fetch(form.action, {
+        method: 'POST',
+        body: new FormData(form),
+        headers: { Accept: 'application/json' }
+      });
+      if (!response.ok) throw new Error('Form endpoint returned ' + response.status);
 
-  // ===== HERO PARALLAX =====
-  const hero = document.querySelector('.hero');
-  hero.addEventListener('mousemove', (e) => {
-    const x = (e.clientX / window.innerWidth - 0.5) * 2;
-    const y = (e.clientY / window.innerHeight - 0.5) * 2;
-
-    gsap.to('.hero-bg-grid', { x: x * 15, y: y * 15, duration: 1, ease: 'power2.out' });
-    gsap.to('#particles', { x: x * 8, y: y * 8, duration: 1.2, ease: 'power2.out' });
-  });
-}
-
-// ===== NAV SCROLL =====
-window.addEventListener('scroll', () => {
-  const navbar = document.getElementById('navbar');
-  if (window.scrollY > 80) {
-    navbar.classList.add('scrolled');
-  } else {
-    navbar.classList.remove('scrolled');
-  }
-});
-
-// ===== MOBILE MENU =====
-function toggleMenu() {
-  const menu = document.getElementById('mobileMenu');
-  const hamburger = document.getElementById('hamburger');
-  const open = menu.classList.toggle('active');
-  hamburger.setAttribute('aria-expanded', open);
-  hamburger.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
-
-  const spans = hamburger.querySelectorAll('span');
-  if (open) {
-    spans[0].style.transform = 'rotate(45deg) translate(6px, 6px)';
-    spans[1].style.opacity = '0';
-    spans[2].style.transform = 'rotate(-45deg) translate(6px, -6px)';
-  } else {
-    spans[0].style.transform = 'none';
-    spans[1].style.opacity = '1';
-    spans[2].style.transform = 'none';
-  }
-}
-
-// ===== PILLAR ACCORDION =====
-function togglePillar(header) {
-  const pillar = header.closest('.pillar');
-  const wasActive = pillar.classList.contains('active');
-
-  document.querySelectorAll('.pillar').forEach(p => {
-    p.classList.remove('active');
-    p.querySelector('.pillar-header').setAttribute('aria-expanded', 'false');
-  });
-
-  if (!wasActive) {
-    pillar.classList.add('active');
-    header.setAttribute('aria-expanded', 'true');
-  }
-}
-
-// ===== FAQ ACCORDION =====
-function toggleFaq(question) {
-  const item = question.closest('.faq-item');
-  const answer = item.querySelector('.faq-answer');
-  const wasActive = item.classList.contains('active');
-
-  document.querySelectorAll('.faq-item').forEach(f => {
-    f.classList.remove('active');
-    f.querySelector('.faq-answer').style.maxHeight = '0';
-    f.querySelector('.faq-question').setAttribute('aria-expanded', 'false');
-  });
-
-  if (!wasActive) {
-    item.classList.add('active');
-    answer.style.maxHeight = answer.scrollHeight + 'px';
-    question.setAttribute('aria-expanded', 'true');
-  }
-}
-
-// ===== 3D CARD TILT =====
-document.querySelectorAll('[data-tilt]').forEach(card => {
-  card.addEventListener('mousemove', (e) => {
-    const rect = card.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / rect.width;
-    const y = (e.clientY - rect.top) / rect.height;
-
-    const tiltX = (y - 0.5) * 6;
-    const tiltY = (x - 0.5) * -6;
-
-    card.style.transform = `perspective(1000px) rotateX(${tiltX}deg) rotateY(${tiltY}deg) translateY(-4px)`;
-    card.style.setProperty('--mouse-x', x * 100 + '%');
-    card.style.setProperty('--mouse-y', y * 100 + '%');
-  });
-
-  card.addEventListener('mouseleave', () => {
-    card.style.transform = 'perspective(1000px) rotateX(0) rotateY(0) translateY(0)';
-  });
-});
-
-// ===== FORM HANDLING (Formspree) =====
-const form = document.getElementById('contactForm');
-const formStatus = document.getElementById('formStatus');
-const CONTACT_EMAIL = 'contact@heavyweightlineman.com';
-
-const formSubject = document.getElementById('formSubject');
-const formSubmit = document.getElementById('formSubmit');
-const isRegistration = () => form.querySelector('#interest').value.startsWith('Off-season');
-
-// Registration vs. general question: athlete name is only required for registrations,
-// and the button/subject line follow the choice so the inbox is easy to sort.
-function syncFormMode() {
-  const reg = isRegistration();
-  form.querySelector('#athlete').required = reg;
-  formSubmit.firstChild.textContent = reg ? 'Register ' : 'Send Message ';
-}
-form.querySelector('#interest').addEventListener('change', syncFormMode);
-syncFormMode();
-
-function fieldSummary() {
-  const v = id => form.querySelector('#' + id).value.trim();
-  return [
-    ['Interest', v('interest')], ['Parent/guardian', v('name')], ['Athlete', v('athlete')],
-    ['Email', v('email')], ['Phone', v('phone')], ['Level', v('level')], ['Position', v('position')],
-    ['Format', v('program')], ['School', v('school')]
-  ].filter(([, val]) => val).map(([k, val]) => `${k}: ${val}`).join('\n') + (v('message') ? `\n\n${v('message')}` : '');
-}
-
-function showEmailFallback() {
-  const subject = formSubject.value;
-  const href = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(fieldSummary())}`;
-
-  formStatus.textContent = 'We couldn’t send your message from this form. ';
-  const link = document.createElement('a');
-  link.href = href;
-  link.textContent = `Email it to ${CONTACT_EMAIL} instead`;
-  formStatus.appendChild(link);
-  formStatus.append('. Your details are already filled in.');
-}
-
-form.addEventListener('submit', async function(e) {
-  e.preventDefault();
-  const btn = form.querySelector('button[type="submit"]');
-  const originalText = btn.innerHTML;
-  formStatus.textContent = '';
-  const athlete = form.querySelector('#athlete').value.trim();
-  const who = athlete || form.querySelector('#name').value.trim();
-  formSubject.value = isRegistration()
-    ? `Off-season registration: ${who}`
-    : `Question from ${who} (heavyweightlineman.com)`;
-
-  btn.innerHTML = 'SENDING... <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8h10m0 0L9 4m4 4L9 12" stroke="currentColor" stroke-width="1.5"/></svg>';
-  btn.style.opacity = '0.7';
-  btn.disabled = true;
-
-  try {
-    const response = await fetch(form.action, {
-      method: 'POST',
-      body: new FormData(form),
-      headers: { 'Accept': 'application/json' }
-    });
-
-    if (!response.ok) throw new Error('Form endpoint returned ' + response.status);
-
-    btn.innerHTML = isRegistration() ? 'REGISTERED ✓' : 'MESSAGE SENT ✓';
-    btn.style.opacity = '1';
-    btn.style.background = '#2E7D32';
-    formStatus.textContent = isRegistration()
-      ? 'You\u2019re registered! We\u2019ll be in touch with the January schedule and location.'
-      : 'Thanks! We\u2019ll get back to you soon.';
-    form.reset();
-    form.querySelector('#athlete').required = isRegistration();
-    setTimeout(() => {
-      btn.innerHTML = originalText;
-      btn.style.background = '';
-      btn.disabled = false;
+      form.reset();
       syncFormMode();
-    }, 3000);
-  } catch (err) {
-    showEmailFallback();
-    btn.innerHTML = originalText;
-    btn.style.opacity = '1';
-    btn.disabled = false;
-  }
-});
-
-// ===== SMOOTH SCROLL =====
-document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-  anchor.addEventListener('click', function(e) {
-    const target = document.querySelector(this.getAttribute('href'));
-    if (target) {
-      e.preventDefault();
-      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+      formSubmit.classList.replace('is-busy', 'is-done');
+      formSubmit.textContent = registering ? 'Registered ✓' : 'Message Sent ✓';
+      formStatus.textContent = registering
+        ? 'You’re registered! We’ll be in touch with the January schedule and location.'
+        : 'Thanks! We’ll get back to you soon.';
+      setTimeout(() => {
+        formSubmit.innerHTML = buttonLabel;
+        formSubmit.classList.remove('is-done');
+        formSubmit.disabled = false;
+        syncFormMode();
+      }, 3000);
+    } catch (error) {
+      showEmailFallback();
+      formSubmit.innerHTML = buttonLabel;
+      formSubmit.classList.remove('is-busy');
+      formSubmit.disabled = false;
     }
   });
-});
+
+  window.hwlReady = true;
+})();
 </script>
 </body>
 </html>

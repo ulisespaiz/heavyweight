@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
 <meta name="robots" content="noindex">
 <title>Page Not Found | Heavyweight Linemen</title>
 <link rel="icon" href="/favicon.ico" sizes="32x32">
@@ -13,19 +14,24 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
 body {
   min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 24px;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
   padding: 40px 16px;
   text-align: center;
   background: #1A0F0E;
   color: #F5E6D3;
   font-family: 'Oswald', sans-serif;
 }
-h1 { font-family: 'Bebas Neue', sans-serif; font-size: clamp(3rem, 12vw, 6rem); line-height: 0.95; }
-h1 span { color: #D97D3A; }
+main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+}
+/* Bebas Neue has one weight, so the heavier headline cut is a stroke in the text colour (same as the home page) */
+h1 { font-family: 'Bebas Neue', sans-serif; font-weight: 400; font-synthesis: none; font-size: clamp(3rem, 12vw, 6rem); line-height: 0.95; letter-spacing: 0.02em; -webkit-text-stroke: 0.035em currentColor; }
+h1 span { color: #D97D3A; -webkit-text-stroke-color: currentColor; }
 p { color: #E8D5BF; letter-spacing: 0.08em; }
 a {
   display: inline-block;
@@ -37,11 +43,14 @@ a {
   text-transform: uppercase;
   text-decoration: none;
 }
+a:focus-visible { outline: 2px solid #F5E6D3; outline-offset: 3px; }
 </style>
 </head>
 <body>
-<h1>Page <span>Not Found</span></h1>
-<p>That page doesn't exist. Head back to Heavyweight Linemen.</p>
-<a href="/">Back to Home</a>
+<main>
+  <h1>Page <span>Not Found</span></h1>
+  <p>That page doesn't exist. Head back to Heavyweight Linemen.</p>
+  <a href="/">Back to Home</a>
+</main>
 </body>
 </html>
